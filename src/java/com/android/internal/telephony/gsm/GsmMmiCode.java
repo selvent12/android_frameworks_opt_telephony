@@ -31,6 +31,7 @@ import static com.android.internal.telephony.CommandsInterface.SERVICE_CLASS_VOI
 
 import android.compat.annotation.UnsupportedAppUsage;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.Resources;
 import android.os.AsyncResult;
 import android.os.Build;
@@ -38,6 +39,8 @@ import android.os.Handler;
 import android.os.Message;
 import android.os.PersistableBundle;
 import android.os.ResultReceiver;
+import android.os.SystemProperties;
+import android.os.UserHandle;
 import android.telephony.CarrierConfigManager;
 import android.telephony.PhoneNumberUtils;
 import android.telephony.TelephonyManager;
@@ -141,6 +144,15 @@ public final class GsmMmiCode extends Handler implements MmiCode {
     static final int EVENT_QUERY_COMPLETE       = 5;
     static final int EVENT_SET_CFF_COMPLETE     = 6;
     static final int EVENT_USSD_CANCEL_COMPLETE = 7;
+    static final int EVENT_SEND_USSD_DELAYED    = 8;
+
+    // CS USSD needs CSFB, which fails while 2G is disallowed. Tell ImsLteGuard to lift
+    // its restriction and give the modem time to apply it before sending.
+    private static final String ACTION_USSD_STARTING =
+            "org.lineageos.imslteguard.action.USSD_STARTING";
+    private static final String IMS_LTE_GUARD_PACKAGE = "org.lineageos.imslteguard";
+    private static final String PROP_USSD_DELAY_MS = "persist.radio.imslteguard.ussd_delay_ms";
+    private static final int DEFAULT_USSD_DELAY_MS = 2000;
 
     //***** Instance Variables
 
@@ -1371,8 +1383,32 @@ public final class GsmMmiCode extends Handler implements MmiCode {
         // response does not complete this MMI code...we wait for
         // an unsolicited USSD "Notify" or "Request".
         // The matching up of this is done in GsmCdmaPhone.
+        int delayMs = prepareNetworkForUssd();
+        if (delayMs > 0) {
+            sendMessageDelayed(obtainMessage(EVENT_SEND_USSD_DELAYED, ussdMessage), delayMs);
+        } else {
+            sendUssdNow(ussdMessage);
+        }
+    }
+
+    private void sendUssdNow(String ussdMessage) {
         mPhone.mCi.sendUSSD(ussdMessage,
             obtainMessage(EVENT_USSD_COMPLETE, this));
+    }
+
+    /** @return how long to wait before sending, in ms; 0 if 2G is already allowed. */
+    private int prepareNetworkForUssd() {
+        Intent intent = new Intent(ACTION_USSD_STARTING);
+        intent.setPackage(IMS_LTE_GUARD_PACKAGE);
+        intent.putExtra("subId", mPhone.getSubId());
+        mContext.sendBroadcastAsUser(intent, UserHandle.SYSTEM);
+
+        long allowed = mPhone.getAllowedNetworkTypes(
+                TelephonyManager.ALLOWED_NETWORK_TYPES_REASON_ENABLE_2G);
+        if ((allowed & TelephonyManager.NETWORK_CLASS_BITMASK_2G) != 0) {
+            return 0;
+        }
+        return SystemProperties.getInt(PROP_USSD_DELAY_MS, DEFAULT_USSD_DELAY_MS);
     }
 
     /** Called from GsmCdmaPhone.handleMessage; not a Handler subclass */
@@ -1382,6 +1418,12 @@ public final class GsmMmiCode extends Handler implements MmiCode {
         AsyncResult ar;
 
         switch (msg.what) {
+            case EVENT_SEND_USSD_DELAYED:
+                if (mState == State.PENDING) {
+                    sendUssdNow((String) msg.obj);
+                }
+                break;
+
             case EVENT_SET_COMPLETE:
                 ar = (AsyncResult) (msg.obj);
 
