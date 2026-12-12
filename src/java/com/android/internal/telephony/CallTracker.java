@@ -148,6 +148,11 @@ public abstract class CallTracker extends Handler {
         }
         log("notifySrvccState: state=" + state.name() + ", mHandoverConnections= "
                 + mHandoverConnections.toString());
+        if (state == Call.SrvccState.COMPLETED && !mHandoverConnections.isEmpty()) {
+            // Some RILs do not report a call state change after the handover. Query the calls, so
+            // that the circuit-switched call takes over the handover connection and its audio.
+            pollCallsWhenSafe();
+        }
     }
 
     protected void handleRadioAvailable() {
