@@ -943,9 +943,19 @@ public class GsmCdmaCallTracker extends CallTracker {
             mPhone.getVoiceCallSessionStats().onRilCallListChanged(locallyDisconnectedConnections);
         }
 
+        // The RIL may report the end of SRVCC before it lists the circuit-switched call. Query the
+        // calls again for a short time before giving up the handover connections.
+        boolean waitForHandoverCall = ar.exception == null && polledCalls.isEmpty()
+                && !mHandoverConnections.isEmpty() && mSrvccRepolls > 0;
+        if (waitForHandoverCall) {
+            mSrvccRepolls--;
+            log("handlePollCalls - no call after SRVCC yet, repolls left= " + mSrvccRepolls);
+            sendMessageDelayed(obtainMessage(EVENT_REPOLL_AFTER_DELAY), POLL_DELAY_MSEC);
+        }
+
         /* Disconnect any pending Handover connections */
         for (Iterator<Connection> it = mHandoverConnections.iterator();
-                it.hasNext();) {
+                !waitForHandoverCall && it.hasNext();) {
             Connection hoConnection = it.next();
             log("handlePollCalls - disconnect hoConn= " + hoConnection +
                     " hoConn.State= " + hoConnection.getState());

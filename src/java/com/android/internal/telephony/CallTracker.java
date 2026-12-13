@@ -47,12 +47,17 @@ public abstract class CallTracker extends Handler {
 
     static final int POLL_DELAY_MSEC = 250;
 
+    /** How many times to query the calls again if none is reported after SRVCC. */
+    private static final int MAX_SRVCC_REPOLLS = 8;
+
     @UnsupportedAppUsage(maxTargetSdk = Build.VERSION_CODES.R, trackingBug = 170729553)
     protected int mPendingOperations;
     @UnsupportedAppUsage(maxTargetSdk = Build.VERSION_CODES.R, trackingBug = 170729553)
     protected boolean mNeedsPoll;
     protected Message mLastRelevantPoll;
     protected ArrayList<Connection> mHandoverConnections = new ArrayList<Connection>();
+    /** Remaining call queries before the handover connections are considered dropped. */
+    protected int mSrvccRepolls;
 
     @UnsupportedAppUsage(maxTargetSdk = Build.VERSION_CODES.R, trackingBug = 170729553)
     public CommandsInterface mCi;
@@ -146,6 +151,7 @@ public abstract class CallTracker extends Handler {
             // Individual connections will be removed from the list in handlePollCalls()
             mHandoverConnections.clear();
         }
+        mSrvccRepolls = state == Call.SrvccState.COMPLETED ? MAX_SRVCC_REPOLLS : 0;
         log("notifySrvccState: state=" + state.name() + ", mHandoverConnections= "
                 + mHandoverConnections.toString());
         if (state == Call.SrvccState.COMPLETED && !mHandoverConnections.isEmpty()) {
