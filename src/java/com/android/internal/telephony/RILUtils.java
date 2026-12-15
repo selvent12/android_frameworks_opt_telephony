@@ -5985,4 +5985,31 @@ public class RILUtils {
     private static void loge(String log) {
         Rlog.e("RILUtils", log);
     }
+
+    /**
+     * The Samsung RIL puts a 4 byte header before a cell broadcast message: the length of the
+     * message and the length of the warning area coordinates, both 16 bit little-endian. The cell
+     * broadcast service does not know this header and drops the message, so remove it.
+     *
+     * @param data the data of the new broadcast SMS indication
+     * @return the message as defined in 3GPP TS 23.041, or the same data if there is no header
+     */
+    public static byte[] removeSamsungCellBroadcastHeader(byte[] data) {
+        final int headerLength = 4;
+        final int minMessageLength = 6;
+        final int maxGsmMessageLength = 88;
+        if (data == null || data.length < headerLength + minMessageLength) {
+            return data;
+        }
+        int messageLength = (data[0] & 0xff) | ((data[1] & 0xff) << 8);
+        int coordinatesLength = (data[2] & 0xff) | ((data[3] & 0xff) << 8);
+        if (messageLength < minMessageLength
+                || headerLength + messageLength + coordinatesLength != data.length) {
+            return data;
+        }
+        // Only the UMTS format can carry coordinates after the message. In the GSM format they
+        // would be read as text.
+        int end = messageLength > maxGsmMessageLength ? data.length : headerLength + messageLength;
+        return Arrays.copyOfRange(data, headerLength, end);
+    }
 }
