@@ -90,6 +90,8 @@ public class MessagingIndication extends IRadioMessagingIndication.Stub {
     public void newBroadcastSms(int indicationType, byte[] data) {
         mRil.processIndication(HAL_SERVICE_MESSAGING, indicationType);
 
+        data = RILUtils.removeSamsungCellBroadcastHeader(data);
+
         if (mRil.isLogOrTrace()) {
             mRil.unsljLogvRet(
                     RIL_UNSOL_RESPONSE_NEW_BROADCAST_SMS, IccUtils.bytesToHexString(data));

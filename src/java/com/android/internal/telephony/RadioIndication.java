@@ -544,7 +544,8 @@ public class RadioIndication extends IRadioIndication.Stub {
     public void newBroadcastSms(int indicationType, ArrayList<Byte> data) {
         mRil.processIndication(HAL_SERVICE_RADIO, indicationType);
 
-        byte[] response = RILUtils.arrayListToPrimitiveArray(data);
+        byte[] response = RILUtils.removeSamsungCellBroadcastHeader(
+                RILUtils.arrayListToPrimitiveArray(data));
         if (mRil.isLogOrTrace()) {
             mRil.unsljLogvRet(
                     RIL_UNSOL_RESPONSE_NEW_BROADCAST_SMS, IccUtils.bytesToHexString(response));
