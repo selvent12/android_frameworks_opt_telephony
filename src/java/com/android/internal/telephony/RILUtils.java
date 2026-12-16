@@ -6314,7 +6314,6 @@ public class RILUtils {
     public static byte[] removeSamsungCellBroadcastHeader(byte[] data) {
         final int headerLength = 4;
         final int minMessageLength = 6;
-        final int maxGsmMessageLength = 88;
         if (data == null || data.length < headerLength + minMessageLength) {
             return data;
         }
@@ -6324,9 +6323,9 @@ public class RILUtils {
                 || headerLength + messageLength + coordinatesLength != data.length) {
             return data;
         }
-        // Only the UMTS format can carry coordinates after the message. In the GSM format they
-        // would be read as text.
-        int end = messageLength > maxGsmMessageLength ? data.length : headerLength + messageLength;
-        return Arrays.copyOfRange(data, headerLength, end);
+        // Leave out the coordinates: in the GSM format they would be read as text, and it is not
+        // known if they are in the format that is expected in the UMTS one. Without them the alert
+        // is always shown.
+        return Arrays.copyOfRange(data, headerLength, headerLength + messageLength);
     }
 }
